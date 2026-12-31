@@ -1,0 +1,23 @@
+<title>Bewerbungs-Auswertung</title>
+<meta name="claude:search" content="Werkzeug zur Auswertung eigener Bewerbungen aus einem Google-Mail-Export (mbox). Zeigt je Jahr Absagen, Gespräche, offene Verfahren, Monatsverlauf und eine korrigierbare Liste.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+:root{--bg:#f6f5f1;--fg:#1d2420;--card:#fff;--line:#ddd9cf;--acc:#1f6f5c;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#141816;--fg:#e8ebe6;--card:#1d2320;--line:#333b36;--acc:#5cc2a6;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#141816;--fg:#e8ebe6;--card:#1d2320;--line:#333b36;--acc:#5cc2a6;color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,sans-serif}
+main{max-width:980px;margin:auto;padding:20px}h1{margin:0}h2{font-size:17px;margin:24px 0 8px}
+.c,#drop{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px}
+#drop{display:block;border:2px dashed var(--acc);text-align:center;margin:14px 0}
+.k{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}.k b{display:block;font-size:28px;color:var(--acc)}
+button,select,input{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:4px 8px}
+.on{border-color:var(--acc);font-weight:600}
+.bar{display:grid;grid-template-columns:70px 1fr 40px;gap:8px;align-items:center}.bar i{display:block;height:12px;background:var(--acc);border-radius:3px}
+.t{overflow-x:auto}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid var(--line);padding:4px 6px;text-align:left}td input{border:0;background:none;width:100%;min-width:130px}
+</style>
+<main>
+<h1>Bewerbungs-Auswertung</h1>
+<label id="drop">Gmail-Export (.mbox) hierher ziehen oder auswählen. Die Datei bleibt in deinem Browser.<br><input type="file" id="file" accept=".mbox"></label>
+<p id="msg" role="status"></p>
+<div id="years"></div><div id="out"></div>
+</main>
