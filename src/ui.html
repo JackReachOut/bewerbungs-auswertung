@@ -17,7 +17,7 @@ button,select,input{font:inherit;color:inherit;background:var(--card);border:1px
 </style>
 <main>
 <h1>Bewerbungs-Auswertung</h1>
-<label id="drop">Gmail-Export (.mbox) hierher ziehen oder auswählen. Die Datei bleibt in deinem Browser.<br><input type="file" id="file" accept=".mbox"></label>
+<div id="drop">Gmail-Export (.mbox-Datei oder ganzen Ordner) hierher ziehen. Alles bleibt in deinem Browser.<p><label>Datei: <input type="file" id="file" multiple></label></p><p><label>Ordner: <input type="file" id="dir" webkitdirectory></label></p></div>
 <p id="msg" role="status"></p>
 <div id="years"></div><div id="out"></div>
 </main>

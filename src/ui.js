@@ -3,8 +3,15 @@ let data={},year,q='',filter='';
 try{data=JSON.parse(localStorage.getItem(KEY))||{}}catch(e){}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){$('msg').textContent='Speichern im Browser nicht möglich. Bitte CSV herunterladen.'}};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
-async function load(f){try{
- const{mails,total}=await readMbox(f,p=>$('msg').textContent='Lese … '+p+' %'),apps=analyze(mails);
+const isMbox=f=>/\.mbox$|^mbox$/i.test(f.name);
+async function walk(e){if(!e)return[];if(e.isFile)return new Promise((ok,no)=>e.file(f=>ok([f]),no));
+ const r=e.createReader(),out=[];for(;;){const part=await new Promise((ok,no)=>r.readEntries(ok,no));if(!part.length)return out;for(const x of part)out.push(...await walk(x))}}
+async function load(files){try{
+ const list=files.filter(isMbox);
+ if(!list.length){$('msg').textContent=files.some(f=>/\.(zip|tgz)$/i.test(f.name))?'Bitte zuerst die ZIP-Datei entpacken.':'Keine .mbox-Datei gefunden.';return}
+ const all=new Map();let total=0;
+ for(const f of list){const r=await readMbox(f,p=>$('msg').textContent='Lese '+f.name+' … '+p+' %');total+=r.total;r.mails.forEach(m=>all.set(+m.date+m.name+m.subject,m))}
+ const apps=analyze([...all.values()]);
  if(!apps.length){$('msg').textContent='Keine Bewerbungen gefunden. Ist es eine .mbox-Datei?';return}
  const by={};apps.forEach(a=>(by[a.date.slice(0,4)]??=[]).push(a));
  for(const y in by){const old=Object.fromEntries((data[y]||[]).filter(a=>a.edited).map(a=>[a.id,a]));data[y]=by[y].map(a=>({...a,...old[a.id]}));year=y}
@@ -28,10 +35,12 @@ document.addEventListener('click',e=>{const t=e.target;if(t.dataset.y){year=t.da
  if(t.id=='csv'){const c=v=>'"'+String(v??'').replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"',k=['date','company','position','status','interview','days'];
   const s='\ufeffDatum;Firma;Stelle;Status;Gespräch;Tage bis Absage\n'+data[year].map(a=>k.map(x=>c(a[x])).join(';')).join('\n');
   offer('bewerbungen-'+year+'.csv',s)}});
-document.addEventListener('change',e=>{const t=e.target;if(t.id=='file'&&t.files[0])load(t.files[0]);if(t.id=='f'){filter=t.value;rows()}
+document.addEventListener('change',e=>{const t=e.target;if((t.id=='file'||t.id=='dir')&&t.files.length){load([...t.files]);t.value=''}if(t.id=='f'){filter=t.value;rows()}
  if(t.dataset.k){const a=data[year][t.dataset.i];a[t.dataset.k]=t.value;a.edited=true;save();if(t.dataset.k=='status')render()}});
 document.addEventListener('input',e=>{if(e.target.id=='q'){q=e.target.value;rows()}});
-['dragover','drop'].forEach(n=>document.addEventListener(n,e=>{e.preventDefault();if(n=='drop'&&e.dataTransfer.files[0])load(e.dataTransfer.files[0])}));
+document.addEventListener('dragover',e=>e.preventDefault());
+document.addEventListener('drop',async e=>{e.preventDefault();const d=e.dataTransfer,plain=[...d.files],entries=[...d.items].map(i=>i.webkitGetAsEntry&&i.webkitGetAsEntry()).filter(Boolean);
+ try{load(entries.length?(await Promise.all(entries.map(walk))).flat():plain)}catch(x){$('msg').textContent='Ordner konnte nicht gelesen werden. Bitte über „Ordner“ auswählen.'}});
 render();
 async function offer(filename,data){const d=window.claude&&await window.claude.use('downloads');
  if(d){try{await d.save({filename,data})}catch(e){$('msg').textContent='Download abgebrochen.'}return}
