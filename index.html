@@ -34,7 +34,7 @@ function text(raw,out){const[h,b]=split(raw),t=h['content-type']||'text/plain';c
  if(bd){b.split('--'+bd[1]).slice(1).forEach(p=>text(p.replace(/^\r?\n/,''),out));return out}
  if(!/^text\/(plain|html)/i.test(t)||/attachment/i.test(h['content-disposition']||''))return out;
  let s=b.slice(0,200000);const e=(h['content-transfer-encoding']||'').toLowerCase();
- if(e=='base64'){try{s=atob(s.replace(/[^A-Za-z0-9+/]/g,'').replace(/.{0,3}$/,m=>m.length==4?m:''))}catch(x){}}else if(e=='quoted-printable')s=qp(s);
+ if(e=='base64'){try{s=s.replace(/[^A-Za-z0-9+/]/g,'');s=atob(s.length%4==1?s.slice(0,-1):s)}catch(x){}}else if(e=='quoted-printable')s=qp(s);
  else s=s;
  out[/html/i.test(t)?'html':'plain']??=dec(s,(t.match(/charset="?([\w-]+)/i)||[])[1]);return out}
 const ent={auml:'ä',ouml:'ö',uuml:'ü',Auml:'Ä',Ouml:'Ö',Uuml:'Ü',szlig:'ß',nbsp:' ',amp:'&',quot:'"',rsquo:'’',ndash:'–'};
@@ -47,39 +47,61 @@ function parseMail(raw){const[h]=split(raw),t=text(raw,{});const from=words(h.fr
  const body=(plain.length>80?plain:clean(t.html||'')),subj=words(h.subject||'').replace(/\s+/g,' ');
  const fw=/^(fwd|wg|fw):/i.test(subj)&&(t.plain||clean((t.html||'').replace(/&lt;/g,'\u0001').replace(/&gt;/g,'\u0002'))).replace(/\u0001/g,'<').replace(/\u0002/g,'>').match(/(?:Von|From):\s*\*?"?([^<\n"*]{2,60})"?\*?\s*<(?:mailto:)?([^>\s]+@[^>\s]+)>/);
  const sender=fw?{name:fw[1].trim(),local:fw[2].split('@')[0].split('_at_')[0],domain:(fw[2].includes('_at_')?fw[2].split('_at_')[1].replace(/_[a-z0-9]{8,}.*/i,'').replace(/_/g,'.'):fw[2].split('@')[1])}:{name:from.replace(/<.*/,'').replace(/"/g,'').trim(),local,domain};
- return{date:new Date(h.date),...sender,subject:subj,
+ return{date:new Date(h.date),calendar:/text\/calendar/i.test(raw),...sender,subject:subj,
   body:body.slice(0,6000),thread:h['x-gm-thrid']||'',sent:/Sent|Gesendet/i.test(words(h['x-gmail-labels']||''))}}
-function company(m){const generic=/\b(recruiting|recruitment|karriere|careers?|jobs?|talent|acquisition|hiring|team|human resources|hr|bewerbung|no-?reply|notifications?|system|webmailer|group|gruppe|gmbh|ag|se|co|kg|ohg|e-mail-signatur|ta|p&o)\b|\(via [^)]*\)|via softgarden|[_@|:].*/gi;
- const tidy=s=>s.replace(generic,' ').replace(/[^\p{L}\p{N}&+ .-]/gu,' ').replace(/\s+/g,' ').replace(/^[ .&-]+|[ .&-]+$/g,'');
- const cap=s=>s?s[0].toUpperCase()+s.slice(1):s;
- if(!ATS.test(m.domain)){const p=m.domain.split('.');const l=p[p.length-2]||m.name;if(!/^(mail|e-mail)$/.test(l))return cap(l)}
- const sub=(m.subject.match(/(?:bei der|bei|at|to)\s+([A-Z0-9][\w&.-]+(?: [A-Z][\w&.-]+)?)/)||[])[1];
- if(/workday/i.test(m.domain)&&!/no-?reply/i.test(m.local))return cap(m.local.replace(/_?workday|_.*/gi,''));
- const firm=(m.body.match(/([A-ZÄÖÜ][\w&-]+(?: [A-ZÄÖÜ&][\w&-]*){0,3}) (?:GmbH|AG|SE)\b/)||[])[1];
- return cap(tidy(m.name)||tidy(sub||'')||firm||tidy(m.local)||'Unbekannt')}
+const norm=s=>s.toLowerCase().replace(/ä/g,'ae').replace(/ö/g,'oe').replace(/ü/g,'ue').replace(/[^a-z0-9]/g,'');
+const NOISE=/\b(gmbh|mbh|ag|se|co|kg|ohg|group|gruppe|recruiting|recruitment|karriere|careers?|jobs?|talent|acquisition|hiring|team|hr|human resources|bewerbung|no-?reply|notifications?|webmailer|workday)\b|\(via [^)]*\)|^(dein job bei|ihre bewerbung bei|the \w+ team at)\b/gi;
+const tidy=s=>s.replace(NOISE,' ').replace(/[_@|:].*/,'').replace(/[^\p{L}\p{N}&+ .-]/gu,' ').replace(/\s+/g,' ').replace(/^[ .&-]+|[ .&-]+$/g,'');
+function company(m){const d=m.domain.toLowerCase(),p=d.split('.'),person=/^\p{Lu}\p{Ll}+,? \p{Lu}[\p{Ll}-]+$/u.test(m.name)&&!/team|recruit|karriere/i.test(m.name);
+ if(!ATS.test(d)&&!/personio\.de$/.test(d)){const l=p[p.length-2]||m.name;if(!/^(mail|e-mail)$/.test(l))return l.replace(/^karriere-|-(hr|karriere|jobs)$/g,'')}
+ if(/workday/.test(d)&&!/reply/i.test(m.local))return m.local.replace(/_?workday.*/i,'');
+ if(/personio/.test(d)&&/-jobs$/.test(m.local))return m.local.replace(/(-gmbh)?-jobs$/,'');
+ if(/teamtailor|join\.com|recruitmail/.test(d)&&p[0].length>3&&!/^(msg|recruitmail)$/.test(p[0]))return p[0];
+ const n=person?'':tidy(m.name.replace(/.* from /,'').replace(/ (Management|Antworten)\b/g,''));if(n&&!/^(noreply|system|reply)$/i.test(n))return n;
+ const t=m.subject.match(/(?:applying (?:to|at)|application (?:at|with|to)) ([A-Z][\w-]+)|^([A-Z][\w-]+)(?::| \/\/| Application)/);
+ if(t&&!/^(Your|Re|Fwd|AW|Deine|Ihre|Update|Einladung|Invitation)$/.test(t[1]||t[2]))return t[1]||t[2];
+ const x=(m.subject+' '+m.body.slice(0,900)).match(/(?:[Bb]ei(?: der)?|\bat|[Ii]nteresse an(?: der)?) (?!Ihr|Dein|uns)([A-ZÄÖÜ][\w&-]+(?:\.[\w&-]+)*(?: (?!Dear|Die|While|The|Wir|We)[A-ZÄÖÜ][\w&-]+){0,2})/)||m.body.match(/([A-ZÄÖÜ][\w&-]+(?: (?:from |of )?[A-ZÄÖÜ&][\w&-]*){0,3}) (?:GmbH|AG|SE|Gruppe)\b/);
+ return x?x[1]:''}
 function position(m){const s=m.subject+' . '+m.body.slice(0,1500);
- const g=s.match(/(?:\bals|Position|Stelle|\bas|application for(?: the)?(?: position| role)?(?: of)?|applying (?:to|for)(?: the)?)\s*[:"„“-]?\s*([A-ZÄÖÜ(][^.!?"“”\n]{3,90}?\((?:[mwfdx]\s?[\/|]\s?){1,3}[mwfdx]\)|[^.!?"“”]{0,3}[A-Z][\w\/&, -]{5,70}?(?= bei | at |["“”!.]))/);
- let p=g?g[1].trim():'';return /^(Ihre|Deine|your|we |wir )/i.test(p)||!/(manag|lead|leit|head|engineer|architect|consult|owner|director|expert|entwickl|develop|partner|analyst|specialist|officer|\(.\W)/i.test(p)?'':p}
-const RE={skip:/Seminarbuchung|Akademie.*Buchung|Buchung.*Akademie|Delivery Status Notification/i,
- rel:/bewerb|application|applying|interview|vakanz|recruit|karriere|career|candidate|position|kennenlern/i,
- no:/Absage (?:erteilen|senden|zukommen)|eine Absage (?:nicht|geben)|nicht in die engere|(?:nicht|keine) .{0,50}(?:weiter )?ber(?:ü|ue)cksichtig|leider .{0,60}(?:absagen|keine positive|nicht zu (?:Ihren|deinen) Gunsten|nicht in|nicht weiter)|leider m(?:ü|ue)ssen (?:wir|ich) (?:Ihnen|dir|Sie|dich)|(?:nicht|gegen) .{0,40}(?:deine|Ihre) Bewerbung entschieden|für (?:einen )?andere[nr]? (?:Bewerb|Kandidat|Person)|mit anderen (?:Bewerb|Kandidat)|not (?:to )?(?:move|moving|proceed|progress)|unable to (?:move|offer|proceed)|other (?:candidates|applicants) |not (?:been )?(?:selected|successful)|we regret|unfortunately,? we (?:have|will|are)|position .{0,60}on hold|vacancy on hold|unfortunately.{0,30}(?:decline|won.t)|leider mitteilen|leider muss ich|keine passende Stelle für dich|von dieser Absage/i,
- int:/Einladung.{0,40}(?:Gespräch|Interview|Teams|Konferenz)|Terminbestätigung|Teams-Meeting|Video-?interview|Invitation: Interview|Your interview|Kennenlerngespräch|Termin reserviert|(?:möchten|würden) (?:wir )?(?:Sie|dich) .{0,60}(?:einladen|kennenlernen)|(?:like|love) to invite you|schedule (?:an?|your) (?:interview|call)/i,
- offer:/Vertragsangebot|Arbeitsvertrag (?:im Anhang|zusenden|anbei)|pleased to offer you|offer letter/i};
-function analyze(mails){const apps=[],threads={};
- mails.filter(m=>!isNaN(m.date)).sort((a,b)=>a.date-b.date).forEach(m=>{const all=m.subject+' '+m.body;
-  if(RE.skip.test(m.subject)||!RE.rel.test(all))return;
+ const g=s.match(/(?:\bals|Position|Stelle(?: als)?|\bas|application for|applying (?:to|for)|interest in(?: the)?)\s*(?:the |our |a )?(?:position |role )?(?:of |as )?[:"„“-]?\s*([A-ZÄÖÜ(][^!?"“”\n]{3,90}?\((?:[a-zA-Z*]{1,6}\s?[\/|,]\s?){1,3}[a-zA-Z*]{1,8}\)|[A-Z(][\w\/&,() -]{5,70}?(?= bei | at | position| role|["“”!.]))/);
+ const p=g?g[1].trim():'';return /^(Ihre|Deine|your|we |wir )/i.test(p)||!/(manag|lead|le[ia]t|head|engineer|architect|consult|owner|director|expert|entwickl|develop|partner|analyst|specialist|officer|scientist|referent|\(.\W)/i.test(p)?'':p}
+const RE={
+ skip:/^Erinnerung:|Seminarbuchung|Buchung bei|Datenschutzverlängerung|Bewerbungsprofil$|Talent Community|Ihre Meinung zählt|Delivery Status Notification|Karrieretag/i,
+ rel:/bewerb|application|applying|interview|vakanz|recruit|karriere|career|candidate|position|kennenlern|gespräch|termin/i,
+ outreach:/(?:Profil|Lebenslauf)[^.]{0,30}(?:auf|bei) (?:Stepstone|LinkedIn|Xing)[^.]{0,40}(?:gefunden|entdeckt|geweckt)|Projektangebot|received your CV|Lebenslauf auf \w+ entdeckt/i,
+ no:/leider[^.]{0,120}(?:absagen|nicht|keine?n? )|(?:nicht|keine?)\b[^.]{0,60}(?:berücksichtig|in die engere)|nicht in (?:die|den) eng|nicht zu (?:Ihren|deinen) Gunsten|Absage (?:erteilen|nicht)|von dieser Absage|(?:mit|für) andere[nr]? (?:Bewerb|Kandidat|Person)|(?:nicht|keine) positive|für einen anderen Weg|andere Personen|not (?:to )?(?:move|moving|proceed)|won.t (?:continue|be)|unable to (?:move|offer|proceed)|(?:with|other) (?:other )?(?:candidates|applicants)|not (?:been )?(?:selected|shortlist)|unable to shortlist|we regret|decline your|do not align|end your application|on hold|nicht mehr besetzt|(?:Position|Stelle)[^.]{0,60}(?:besetzt wurde|eingestellt)|nicht an einem weiterführenden|Kandidat\S* in die engere Wahl gezogen|not be (?:mov|able to (?:move|proceed))|with some other|bedauern[^.]{0,40}keine positive|unfortunately,? we have to inform|Auswahlprozess[^.]{0,80}ohne (?:Dich|Sie|Deine|Ihre)/i,
+ why:[['Stelle gestrichen/pausiert',/on hold|nicht mehr besetzt|eingestellt wurde|Suche[^.]{0,60}eingestellt/i],['Stelle bereits besetzt',/(?:zwischenzeit|bereits)[^.]{0,30}besetzt/i],['Keine passende Stelle',/keine (?:passende|Ihrer Qualifikation)|roles that are open/i],['Fehlende Anforderung',/explizite|language requirement/i]],
+ offer:/Vertragsangebot|Arbeitsvertrag (?:im Anhang|anbei|zusenden)|pleased to offer you|offer letter|freuen uns,? (?:dir|Ihnen) (?:die Stelle|ein Angebot)/i,
+ int:/(?:laden[^.]{0,80}(?:zu einem[^.]{0,30}(?:Gespräch|Interview)|Kennenlernen)|Einladung[^.]{0,50}(?:Gespräch|Interview|Teams|Meet)|Terminbestätigung|Termin reserviert|Teams-(?:Meeting|Besprechung)|(?:Ihr|Dein) Videointerview|Your interview|Invitation: Interview|^Video interview -|Kennenlerngespräch|invite you to (?:an? )?(?:first )?(?:video |phone )?(?:call|interview)|(?:unser(?:es)?|das|dem) (?:[\w-]+ ){0,3}Gespräch|Unser (?:Telefonat|Gespräch)|for your time on the phone|our conversation|Wann[^.]{0,40}Gespräch)/i,
+ past:/(?:das|dem|unser\w*) (?:[\w-]+ ){0,5}(?:Gespräch|Telefonat)\b|our conversation|uns kennenzulernen/i,
+ action:/fehlen (?:uns )?(?:noch|die)|noch (?:folgende )?(?:Unterlagen|Angaben)|Es fehlt noch|Fehlende Unterlagen|benötigen wir noch|bitte bestätige|Bestätigung Ihrer E-Mail|confirm your (?:email|e-mail)|Bewerbung abschließen|Gehaltsvorstellung sowie|Buche dir|Wann würde es|Please answer|missing (?:documents|information)|Vorab-Informationsgespräch/i,
+ review:/Fachbereichsleitung zur Prüfung|nun in Beurteilung|forwarded to the relevant|weiteres? Feedback|vorgestellt haben|moved to the next/i,
+ out:/zurückziehen möchte|ziehe ich (?:meine )?Bewerbung|möchte .{0,30}zurücktreten|withdraw my application/i};
+const fresh=s=>s.split(/-{3,} ?(?:Ursprüngliche|Original) |(?:Am|On) .{6,60}(?:schrieb|wrote)|schrieb am (?:Mo|Di|Mi|Do|Fr|Sa|So)|_{10,}\s*Von:/)[0];
+const firm=s=>s.replace(/auch wenn|Ich bin leider nicht verfügbar|leider[^.]{0,80}nicht antreffen/gi,'').split(/(?<=[.!?])\s+/).filter(x=>!/\b(if|falls|sollten?|wenn|sobald|ggf)\b/i.test(x)).join(' ');
+const same=(a,b)=>a&&b&&(a.startsWith(b)||b.startsWith(a));
+function analyze(mails,silent=60){const apps=[],threads={};let end=0;
+ mails.filter(m=>!isNaN(m.date)).sort((a,b)=>a.date-b.date).forEach(m=>{const own=m.sent?fresh(m.body):m.body,all=m.subject+'. '+own;
+  if(RE.skip.test(m.subject)||!RE.rel.test(all))return;end=Math.max(end,+m.date);
+  const text=m.sent?own:firm(all),no=!m.sent&&RE.no.test(text);
   let a=threads[m.thread];
-  if(!a){if(m.sent)return;const c=company(m),p=position(m),k=c.toLowerCase().replace(/[^a-z0-9äöü]/g,'').slice(0,8),key=p.toLowerCase().replace(/\W/g,'').slice(0,18);
-   const same=apps.filter(x=>x.k==k);a=key?same.find(x=>x.key==key)||same.find(x=>!x.key):same[same.length-1];
-   if(!a)apps.push(a={k,key,company:c,position:p,first:m.date,last:m.date,mails:0,interview:false,no:false,offer:false});
+  if(!a){if(m.sent)return;const c=company(m),p=position(m),k=norm(c).slice(0,14),key=norm(p.replace(/\(.*?\)/g,'')).slice(0,18);
+   let l=k.length>1?apps.filter(x=>same(x.k,k)):[];if(!l.length&&key.length>11&&(!c||ATS.test(m.domain)))l=apps.filter(x=>x.key==key&&!x.no);
+   const open=l.filter(x=>!x.no);a=key?l.find(x=>same(x.key,key))||l.find(x=>!x.key&&x.kind!='Recruiter'):(no?open[0]:open.at(-1))||l.at(-1);
+   if(!a)apps.push(a={k,key,company:c?c[0].toUpperCase()+c.slice(1):'Unbekannt',position:p,first:m.date,mails:0,kind:RE.outreach.test(all)?'Recruiter':/Initiativ/i.test(all)?'Initiativ':'Bewerbung'});
    else if(!a.key&&key){a.key=key;a.position=p}}
   threads[m.thread]=a;a.mails++;a.last=m.date;
-  if(m.sent)return;
-  if(RE.int.test(m.subject+' '+m.body.slice(0,2500)))a.interview=true;
-  if(RE.offer.test(all))a.offer=true;
-  if(RE.no.test(all)&&!a.no){a.no=true;a.days=Math.round((m.date-a.first)/864e5)}});
- return apps.map(a=>({id:a.k+'|'+a.key,company:a.company,position:a.position,date:a.first.toISOString().slice(0,10),mails:a.mails,interview:a.interview,days:a.no?a.days:null,
-  status:a.offer&&!a.no?'Angebot':a.no?'Absage':a.interview?'Gespräch':'Offen'}))}
+  const note=re=>{const x=text.match(re);if(x)a.why=text.slice(Math.max(0,x.index-60),x.index+140)};
+  if(RE.out.test(text)&&m.sent){a.out=true;note(RE.out)}
+  if(m.sent){a.todo=false;return}
+  if(RE.past.test(text)){a.interview=true}
+  if(!no&&(RE.int.test(text.slice(0,2500))||(m.calendar&&!/abgesagt|cancel/i.test(m.subject)))){a.interview=true;a.todo=false;note(RE.int)}
+  if(RE.action.test(all)){a.todo=true;note(RE.action)}
+  if(RE.review.test(text)){a.review=true}
+  if(RE.offer.test(text)){a.offer=true;note(RE.offer)}
+  if(no&&!a.no){a.no=true;a.todo=false;a.days=Math.round((m.date-a.first)/864e5);a.reason=(RE.why.find(w=>w[1].test(all))||[a.interview?'Nach Gespräch':'Nach Sichtung'])[0];note(RE.no)}});
+ return apps.map(a=>{const age=Math.round((end-a.last)/864e5);return{id:a.k+'|'+a.key,company:a.company,position:a.position,kind:a.kind,date:a.first.toISOString().slice(0,10),mails:a.mails,interview:!!a.interview,days:a.no?a.days:null,reason:a.no?a.reason:'',why:(a.why||'').trim(),
+  status:a.no?'Absage':a.out?'Zurückgezogen':a.offer?'Angebot':age>silent?'Keine Antwort':a.todo?'Du bist dran':a.interview?'Gespräch':a.review?'In Prüfung':'Eingereicht'}})}
 async function readMbox(file,progress){const mails=[];let cur=[],size=0,rest='',n=0;
  const flush=()=>{if(cur.length){mails.push(parseMail(cur.join('\n')));n++}cur=[];size=0};
  const add=l=>{if(/^From \S+@\S+ /.test(l))flush();else if(size<600000){cur.push(l);size+=l.length}};
@@ -87,7 +109,7 @@ async function readMbox(file,progress){const mails=[];let cur=[],size=0,rest='',
   const L=(rest+s).split(/\r?\n/);rest=L.pop();L.forEach(add);progress&&progress(Math.min(100,Math.round((o+4e6)/file.size*100)))}
  add(rest);flush();return{mails,total:n}}
 if(typeof module!='undefined')module.exports={readMbox,analyze};
-const $=id=>document.getElementById(id),KEY='bewerbungen-v1',STAT=['Offen','Gespräch','Angebot','Absage','Ignorieren'];
+const $=id=>document.getElementById(id),KEY='bewerbungen-v2',STAT=['Eingereicht','In Prüfung','Du bist dran','Gespräch','Angebot','Absage','Zurückgezogen','Keine Antwort','Ignorieren'];
 let data={},year,q='',filter='';
 try{data=JSON.parse(localStorage.getItem(KEY))||{}}catch(e){}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){$('msg').textContent='Speichern im Browser nicht möglich. Bitte CSV herunterladen.'}};
@@ -106,23 +128,24 @@ async function load(files){try{
  for(const y in by){const old=Object.fromEntries((data[y]||[]).filter(a=>a.edited).map(a=>[a.id,a]));data[y]=by[y].map(a=>({...a,...old[a.id]}));year=y}
  $('msg').textContent=total+' E-Mails gelesen, '+apps.length+' Bewerbungen erkannt.';save();render()
 }catch(e){$('msg').textContent='Fehler beim Lesen: '+e.message}}
-const live=y=>data[y].filter(a=>a.status!='Ignorieren');
+const live=y=>data[y].filter(a=>a.status!='Ignorieren'&&a.kind!='Recruiter');
 function stats(y){const a=live(y),n=a.length,c=s=>a.filter(x=>x.status==s).length,d=a.map(x=>x.days).filter(x=>x!=null).sort((p,q)=>p-q);
- return{n,Absagen:c('Absage'),Offen:c('Offen'),talk:a.filter(x=>x.interview||x.status=='Gespräch'||x.status=='Angebot').length,Angebote:c('Angebot'),med:d.length?d[d.length>>1]:'–'}}
+ return{n,Absagen:c('Absage'),laufend:c('Eingereicht')+c('In Prüfung'),still:c('Keine Antwort'),todo:c('Du bist dran'),recruiter:data[y].filter(x=>x.kind=='Recruiter').length,why:a.reduce((o,x)=>(x.status=='Absage'&&(o[x.reason]=(o[x.reason]||0)+1),o),{}),talk:a.filter(x=>x.interview||x.status=='Gespräch'||x.status=='Angebot').length,Angebote:c('Angebot'),med:d.length?d[d.length>>1]:'–'}}
 const pct=(x,n)=>n?Math.round(x/n*100)+' %':'–';
 function render(){const ys=Object.keys(data).sort();if(!ys.length)return;year=data[year]?year:ys.at(-1);
  $('years').innerHTML=ys.map(y=>`<button data-y="${y}" class="${y==year?'on':''}">${y}</button> `).join('')+'<button id="csv">CSV herunterladen</button> <button id="del">Jahr löschen</button>';
  const s=stats(year),card=(v,l)=>`<div class="c"><b>${v}</b>${l}</div>`,m=Array(12).fill(0);live(year).forEach(a=>m[+a.date.slice(5,7)-1]++);const max=Math.max(...m,1);
- $('out').innerHTML=`<h2>Überblick ${year}</h2><div class="k">${card(s.n,'Bewerbungen')}${card(s.Absagen,'Absagen ('+pct(s.Absagen,s.n)+')')}${card(s.talk,'mit Gespräch ('+pct(s.talk,s.n)+')')}${card(s.Offen,'ohne Ergebnis')}${card(s.Angebote,'Angebote')}${card(s.med,'Tage bis zur Absage (Median)')}</div>
+ $('out').innerHTML=`<h2>Überblick ${year}</h2><div class="k">${card(s.n,'Bewerbungen')}${card(s.Absagen,'Absagen ('+pct(s.Absagen,s.n)+')')}${card(s.talk,'mit Gespräch ('+pct(s.talk,s.n)+')')}${card(s.laufend,'laufend')}${card(s.still,'ohne Antwort (60+ Tage)')}${card(s.todo,'Du bist dran')}${card(s.recruiter,'Recruiter-Kontakte (extra)')}${card(s.Angebote,'Angebote')}${card(s.med,'Tage bis zur Absage (Median)')}</div>
+ <h2>Absagegründe</h2><p>${Object.entries(s.why).map(([k,v])=>esc(k)+': <b>'+v+'</b>').join(' · ')||'–'}</p>
  <h2>Neue Bewerbungen je Monat</h2>${m.map((v,i)=>`<div class="bar"><span>${'Jan Feb Mär Apr Mai Jun Jul Aug Sep Okt Nov Dez'.split(' ')[i]}</span><span><i style="width:${v/max*100}%"></i></span><span>${v}</span></div>`).join('')}
  ${ys.length>1?'<h2>Jahresvergleich</h2><div class="t"><table><tr><th>Jahr<th>Bewerbungen<th>Absagequote<th>Gesprächsquote</tr>'+ys.map(y=>{const t=stats(y);return`<tr><td>${y}<td>${t.n}<td>${pct(t.Absagen,t.n)}<td>${pct(t.talk,t.n)}`}).join('')+'</table></div>':''}
- <h2>Alle Bewerbungen</h2><p><input id="q" placeholder="Suchen" value="${esc(q)}"> <select id="f"><option value="">Alle Status</option>${STAT.map(x=>`<option ${x==filter?'selected':''}>${x}</option>`).join('')}</select></p><div class="t"><table><thead><tr><th>Datum<th>Firma<th>Stelle<th>Status</tr></thead><tbody id="rows"></tbody></table></div>`;rows()}
-function rows(){$('rows').innerHTML=data[year].map((a,i)=>[a,i]).filter(([a])=>(!filter||a.status==filter)&&(a.company+a.position).toLowerCase().includes(q.toLowerCase())).map(([a,i])=>`<tr><td>${a.date.split('-').reverse().join('.')}<td><input data-i="${i}" data-k="company" value="${esc(a.company)}"><td><input data-i="${i}" data-k="position" value="${esc(a.position)}"><td><select data-i="${i}" data-k="status">${STAT.map(x=>`<option ${x==a.status?'selected':''}>${x}</option>`).join('')}</select>`).join('')}
+ <h2>Alle Bewerbungen</h2><p><input id="q" placeholder="Suchen" value="${esc(q)}"> <select id="f"><option value="">Alle Status</option>${STAT.map(x=>`<option ${x==filter?'selected':''}>${x}</option>`).join('')}</select></p><div class="t"><table><thead><tr><th>Datum<th>Firma<th>Stelle<th>Art<th>Status</tr></thead><tbody id="rows"></tbody></table></div>`;rows()}
+function rows(){$('rows').innerHTML=data[year].map((a,i)=>[a,i]).filter(([a])=>(!filter||a.status==filter)&&(a.company+a.position).toLowerCase().includes(q.toLowerCase())).map(([a,i])=>`<tr><td>${a.date.split('-').reverse().join('.')}<td><input data-i="${i}" data-k="company" value="${esc(a.company)}"><td><input data-i="${i}" data-k="position" value="${esc(a.position)}"><td>${esc(a.kind||'')}<td title="${esc(a.why||'')}"><select data-i="${i}" data-k="status">${STAT.map(x=>`<option ${x==a.status?'selected':''}>${x}</option>`).join('')}</select>${a.reason?'<br><small>'+esc(a.reason)+'</small>':''}`).join('')}
 let armed;
 document.addEventListener('click',e=>{const t=e.target;if(t.dataset.y){year=t.dataset.y;render()}
  if(t.id=='del'){if(armed){delete data[year];armed=0;save();$('years').innerHTML=$('out').innerHTML='';render()}else{armed=1;t.textContent='Wirklich löschen?'}}
- if(t.id=='csv'){const c=v=>'"'+String(v??'').replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"',k=['date','company','position','status','interview','days'];
-  const s='\ufeffDatum;Firma;Stelle;Status;Gespräch;Tage bis Absage\n'+data[year].map(a=>k.map(x=>c(a[x])).join(';')).join('\n');
+ if(t.id=='csv'){const c=v=>'"'+String(v??'').replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"',k=['date','company','position','kind','status','reason','interview','days','why'];
+  const s='\ufeffDatum;Firma;Stelle;Art;Status;Absagegrund;Gespräch;Tage bis Absage;Beleg\n'+data[year].map(a=>k.map(x=>c(a[x])).join(';')).join('\n');
   offer('bewerbungen-'+year+'.csv',s)}});
 document.addEventListener('change',e=>{const t=e.target;if((t.id=='file'||t.id=='dir')&&t.files.length){load([...t.files]);t.value=''}if(t.id=='f'){filter=t.value;rows()}
  if(t.dataset.k){const a=data[year][t.dataset.i];a[t.dataset.k]=t.value;a.edited=true;save();if(t.dataset.k=='status')render()}});
