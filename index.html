@@ -8,18 +8,20 @@
 :root{--bg:#f6f5f1;--fg:#1d2420;--card:#fff;--line:#ddd9cf;--acc:#1f6f5c;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#141816;--fg:#e8ebe6;--card:#1d2320;--line:#333b36;--acc:#5cc2a6;color-scheme:dark}}
 :root[data-theme=dark]{--bg:#141816;--fg:#e8ebe6;--card:#1d2320;--line:#333b36;--acc:#5cc2a6;color-scheme:dark}
-body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,sans-serif}
-main{max-width:980px;margin:auto;padding:20px}h1{margin:0}h2{font-size:17px;margin:24px 0 8px}
-.c,#drop{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px}
-#drop{display:block;border:2px dashed var(--acc);text-align:center;margin:14px 0}
-.k{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}.k b{display:block;font-size:28px;color:var(--acc)}
-button,select,input{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:4px 8px}
-.on{border-color:var(--acc);font-weight:600}
-.bar{display:grid;grid-template-columns:70px 1fr 40px;gap:8px;align-items:center}.bar i{display:block;height:12px;background:var(--acc);border-radius:3px}
-.t{overflow-x:auto}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid var(--line);padding:4px 6px;text-align:left}td input{border:0;background:none;width:100%;min-width:130px}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:900px;margin:auto;padding:20px 16px}header{display:flex;justify-content:space-between;align-items:center;gap:8px}h1{margin:0;font-size:20px}h2{font-size:16px;margin:28px 0 10px}small{opacity:.7}
+#drop{display:block;border:2px dashed var(--acc);border-radius:8px;background:var(--card);text-align:center;margin:14px 0;padding:12px}#drop[hidden]{display:none}
+button,select,input{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:3px 8px}button{cursor:pointer}
+nav{display:flex;flex-wrap:wrap;gap:0 24px;border-bottom:1px solid var(--line)}nav button{border:0;border-bottom:3px solid transparent;border-radius:0;background:none;padding:8px 0}nav button[aria-current=true]{border-bottom-color:var(--acc);font-weight:600}nav span{margin-left:auto;display:flex;gap:12px}
+.bar{display:flex;height:12px;gap:1px;min-width:90px}.bar i{display:block}
+.leg{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:2px 24px;margin:12px 0}.leg button{border:0;background:none;text-align:left;padding:4px 0}.leg button:hover{text-decoration:underline}.leg i{display:inline-block;width:10px;height:10px;margin-right:8px}.leg b{display:inline-block;min-width:36px}
+.todo{list-style:none;padding:0;margin:0}.todo li{border-top:1px solid var(--line);padding:10px 0}.tag{border-left:5px solid;padding-left:6px;margin-left:12px;font-size:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(360px,100%),1fr));gap:0 48px;align-items:start}
+.t{overflow-x:auto}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid var(--line);padding:5px 10px 5px 0;text-align:left}th{font-size:12px;opacity:.7}td small{white-space:nowrap}
+#rows input,#rows select{border:0;background:none;padding:0}#rows input{width:100%;min-width:130px;text-overflow:ellipsis}#rows select{cursor:pointer}
 </style>
 <main>
-<h1>Bewerbungs-Auswertung</h1>
+<header><h1>Bewerbungs-Auswertung</h1><button id="more" hidden>Export laden</button></header>
 <div id="drop">Gmail-Export (.mbox-Datei oder ganzen Ordner) hierher ziehen. Alles bleibt in deinem Browser.<p><label>Datei: <input type="file" id="file" multiple></label></p><p><label>Ordner: <input type="file" id="dir" webkitdirectory></label></p></div>
 <p id="msg" role="status"></p>
 <div id="years"></div><div id="out"></div>
@@ -99,9 +101,10 @@ function analyze(mails,silent=60){const apps=[],threads={};let end=0;
   if(RE.action.test(all)){a.todo=true;note(RE.action)}
   if(RE.review.test(text)){a.review=true}
   if(RE.offer.test(text)){a.offer=true;note(RE.offer)}
-  if(no&&!a.no){a.no=true;a.todo=false;a.days=Math.round((m.date-a.first)/864e5);a.reason=(RE.why.find(w=>w[1].test(all))||[a.interview?'Nach Gespräch':'Nach Sichtung'])[0];note(RE.no)}});
- return apps.map(a=>{const age=Math.round((end-a.last)/864e5);return{id:a.k+'|'+a.key,company:a.company,position:a.position,kind:a.kind,date:a.first.toISOString().slice(0,10),mails:a.mails,interview:!!a.interview,days:a.no?a.days:null,reason:a.no?a.reason:'',why:(a.why||'').trim(),
-  status:a.no?'Absage':a.out?'Zurückgezogen':a.offer?'Angebot':age>silent?'Keine Antwort':a.todo?'Du bist dran':a.interview?'Gespräch':a.review?'In Prüfung':'Eingereicht'}})}
+  if(no&&!a.no){a.no=true;a.todo=false;a.days=a.mails>1?Math.round((m.date-a.first)/864e5):null;a.reason=(RE.why.find(w=>w[1].test(all))||[a.interview?'Nach Gespräch':'Nach Sichtung'])[0];note(RE.no)}});
+ const w=apps.filter(a=>a.no&&a.days!=null&&end-a.first>=60*864e5).map(a=>a.days).sort((x,y)=>x-y),limit=w.length>=20?Math.max(21,w[Math.ceil(w.length*.95)-1]):silent;
+ return apps.map(a=>{const age=Math.round((end-a.last)/864e5);return{id:a.k+'|'+a.key,company:a.company,position:a.position,kind:a.kind,date:a.first.toISOString().slice(0,10),mails:a.mails,interview:!!a.interview,days:a.no?a.days:null,since:Math.round((end-a.first)/864e5),limit,reason:a.no?a.reason:'',why:(a.why||'').trim(),
+  status:a.no?'Absage':a.out?'Zurückgezogen':a.offer?'Angebot':age>limit?'Keine Antwort':a.todo?'Du bist dran':a.interview?'Gespräch':a.review?'In Prüfung':'Eingereicht'}})}
 async function readMbox(file,progress){const mails=[];let cur=[],size=0,rest='',n=0;
  const flush=()=>{if(cur.length){mails.push(parseMail(cur.join('\n')));n++}cur=[];size=0};
  const add=l=>{if(/^From \S+@\S+ /.test(l))flush();else if(size<600000){cur.push(l);size+=l.length}};
@@ -125,24 +128,47 @@ async function load(files){try{
  const apps=analyze([...all.values()]);
  if(!apps.length){$('msg').textContent='Keine Bewerbungen gefunden. Ist es eine .mbox-Datei?';return}
  const by={};apps.forEach(a=>(by[a.date.slice(0,4)]??=[]).push(a));
- for(const y in by){const old=Object.fromEntries((data[y]||[]).filter(a=>a.edited).map(a=>[a.id,a]));data[y]=by[y].map(a=>({...a,...old[a.id]}));year=y}
+ for(const y in by){const old=Object.fromEntries((data[y]||[]).filter(a=>a.edited).map(a=>[a.id,a]));data[y]=by[y].map(a=>{const o=old[a.id];return o?{...a,company:o.company,position:o.position,status:o.status,edited:true}:a});year=y}
  $('msg').textContent=total+' E-Mails gelesen, '+apps.length+' Bewerbungen erkannt.';save();render()
 }catch(e){$('msg').textContent='Fehler beim Lesen: '+e.message}}
 const live=y=>data[y].filter(a=>a.status!='Ignorieren'&&a.kind!='Recruiter');
 function stats(y){const a=live(y),n=a.length,c=s=>a.filter(x=>x.status==s).length,d=a.map(x=>x.days).filter(x=>x!=null).sort((p,q)=>p-q);
  return{n,Absagen:c('Absage'),laufend:c('Eingereicht')+c('In Prüfung'),still:c('Keine Antwort'),todo:c('Du bist dran'),recruiter:data[y].filter(x=>x.kind=='Recruiter').length,why:a.reduce((o,x)=>(x.status=='Absage'&&(o[x.reason]=(o[x.reason]||0)+1),o),{}),talk:a.filter(x=>x.interview||x.status=='Gespräch'||x.status=='Angebot').length,Angebote:c('Angebot'),med:d.length?d[d.length>>1]:'–'}}
 const pct=(x,n)=>n?Math.round(x/n*100)+' %':'–';
-function render(){const ys=Object.keys(data).sort();if(!ys.length)return;year=data[year]?year:ys.at(-1);
- $('years').innerHTML=ys.map(y=>`<button data-y="${y}" class="${y==year?'on':''}">${y}</button> `).join('')+'<button id="csv">CSV herunterladen</button> <button id="del">Jahr löschen</button>';
- const s=stats(year),card=(v,l)=>`<div class="c"><b>${v}</b>${l}</div>`,m=Array(12).fill(0);live(year).forEach(a=>m[+a.date.slice(5,7)-1]++);const max=Math.max(...m,1);
- $('out').innerHTML=`<h2>Überblick ${year}</h2><div class="k">${card(s.n,'Bewerbungen')}${card(s.Absagen,'Absagen ('+pct(s.Absagen,s.n)+')')}${card(s.talk,'mit Gespräch ('+pct(s.talk,s.n)+')')}${card(s.laufend,'laufend')}${card(s.still,'ohne Antwort (60+ Tage)')}${card(s.todo,'Du bist dran')}${card(s.recruiter,'Recruiter-Kontakte (extra)')}${card(s.Angebote,'Angebote')}${card(s.med,'Tage bis zur Absage (Median)')}</div>
- <h2>Absagegründe</h2><p>${Object.entries(s.why).map(([k,v])=>esc(k)+': <b>'+v+'</b>').join(' · ')||'–'}</p>
- <h2>Neue Bewerbungen je Monat</h2>${m.map((v,i)=>`<div class="bar"><span>${'Jan Feb Mär Apr Mai Jun Jul Aug Sep Okt Nov Dez'.split(' ')[i]}</span><span><i style="width:${v/max*100}%"></i></span><span>${v}</span></div>`).join('')}
- ${ys.length>1?'<h2>Jahresvergleich</h2><div class="t"><table><tr><th>Jahr<th>Bewerbungen<th>Absagequote<th>Gesprächsquote</tr>'+ys.map(y=>{const t=stats(y);return`<tr><td>${y}<td>${t.n}<td>${pct(t.Absagen,t.n)}<td>${pct(t.talk,t.n)}`}).join('')+'</table></div>':''}
- <h2>Alle Bewerbungen</h2><p><input id="q" placeholder="Suchen" value="${esc(q)}"> <select id="f"><option value="">Alle Status</option>${STAT.map(x=>`<option ${x==filter?'selected':''}>${x}</option>`).join('')}</select></p><div class="t"><table><thead><tr><th>Datum<th>Firma<th>Stelle<th>Art<th>Status</tr></thead><tbody id="rows"></tbody></table></div>`;rows()}
-function rows(){$('rows').innerHTML=data[year].map((a,i)=>[a,i]).filter(([a])=>(!filter||a.status==filter)&&(a.company+a.position).toLowerCase().includes(q.toLowerCase())).map(([a,i])=>`<tr><td>${a.date.split('-').reverse().join('.')}<td><input data-i="${i}" data-k="company" value="${esc(a.company)}"><td><input data-i="${i}" data-k="position" value="${esc(a.position)}"><td>${esc(a.kind||'')}<td title="${esc(a.why||'')}"><select data-i="${i}" data-k="status">${STAT.map(x=>`<option ${x==a.status?'selected':''}>${x}</option>`).join('')}</select>${a.reason?'<br><small>'+esc(a.reason)+'</small>':''}`).join('')}
+const MON='Jan Feb Mär Apr Mai Jun Jul Aug Sep Okt Nov Dez'.split(' ');let view='u';
+const answered=x=>x.interview||!['Eingereicht','Keine Antwort'].includes(x.status);
+const COL={'Absage':'#a8695a','Keine Antwort':'#99998f','Eingereicht':'#6c9dbd','In Prüfung':'#46708f','Du bist dran':'#d19a2a','Gespräch':'#1f9d7a','Angebot':'#0f6b50','Zurückgezogen':'#6d6875'};
+const table=(h,r)=>`<div class="t"><table><tr>${h.map(x=>'<th>'+x).join('')}${r.map(z=>'<tr>'+z.map(x=>'<td>'+x).join('')).join('')}</table></div>`;
+const bar=p=>`<span class="bar">${p.map(([w,c,t])=>`<i style="width:${w}%;background:${c}" title="${t}"></i>`).join('')}</span>`;
+const day=d=>d.split('-').reverse().join('.');
+function overview(y){const a=live(y),s=stats(y),st=STAT.map(k=>[k,a.filter(x=>x.status==k).length]).filter(x=>x[0]!='Ignorieren'&&x[1]).sort((p,q)=>q[1]-p[1]);
+ const open=a.filter(x=>['Angebot','Gespräch','Du bist dran','In Prüfung'].includes(x.status)).sort((p,q)=>q.date.localeCompare(p.date));
+ return`<h2>${s.n} Bewerbungen ${y}</h2>${bar(st.map(([k,n])=>[n/s.n*100,COL[k],k]))}
+ <div class="leg">${st.map(([k,n])=>`<button data-s="${k}" title="In der Liste zeigen"><i style="background:${COL[k]}"></i><b>${n}</b>${k} <small>${pct(n,s.n)}</small></button>`).join('')}</div>
+ <p>${s.talk} mit Gespräch (${pct(s.talk,s.n)}), ${s.Angebote} Angebote, Absage im Median nach ${s.med} Tagen.${s.recruiter?` ${s.recruiter} Recruiter-Anfragen zählen nicht mit.`:''}</p>
+ <h2>Offene Vorgänge (${open.length})</h2><ul class="todo">${open.map(x=>`<li><b>${esc(x.company)}</b><span class="tag" style="border-color:${COL[x.status]}">${x.status}</span><br>${esc(x.position)} <small>erste Mail ${day(x.date)}</small>${x.why?`<br><small>„…${esc(x.why.slice(0,110))}…“</small>`:''}`).join('')||'<li>Gerade nichts offen.'}</ul>`}
+function analysis(y){const a=live(y),s=stats(y),lim=a.find(x=>x.limit)?.limit,ys=Object.keys(data).sort();
+ const M=MON.map((name,i)=>{const all=a.filter(x=>+x.date.slice(5,7)==i+1),old=all.filter(x=>x.since>=x.limit);return{name,n:all.length,o:old.length,got:old.filter(answered).length}}).filter(m=>m.n),max=Math.max(...M.map(m=>m.n),1);
+ const d=a.filter(x=>x.status=='Absage'&&x.days!=null).map(x=>x.days);
+ const firms={};a.filter(x=>x.company&&x.company!='Unbekannt').forEach(x=>(firms[x.company.toLowerCase()]??=[]).push(x));
+ return`${lim?'':'<p>Für Wartezeit und Antwortquote bitte den Export neu laden.</p>'}<div class="grid">
+ <section><h2>Monate</h2>${table(['Monat','','Anzahl','Antwortquote'],M.map(m=>[m.name,bar([[m.got/max*100,'var(--acc)','beantwortet'],[(m.o-m.got)/max*100,'#d19a2a','ohne Antwort'],[(m.n-m.o)/max*100,'var(--line)','noch zu jung']]),m.n,m.o?`${pct(m.got,m.o)} <small>${m.got}/${m.o}</small>`:'<small>zu jung</small>']))}<p><small>Grün beantwortet, gelb ohne Antwort, grau jünger als ${lim||'?'} Tage. Nach ${lim||'?'} Tagen ohne Mail gilt „Keine Antwort“.</small></p></section>
+ <section><h2>Wartezeit bis zur Absage</h2>${table(['Innerhalb','','Anteil'],[7,14,30,45,60,90].map(t=>{const n=d.filter(x=>x<=t).length;return[t+' Tage',bar([[d.length?n/d.length*100:0,'var(--acc)',n+' Absagen']]),`${pct(n,d.length)} <small>${n}/${d.length}</small>`]}))}
+ <h2>Absagegründe</h2>${table(['Grund','Anzahl'],Object.entries(s.why).sort((p,q)=>q[1]-p[1]).map(([k,v])=>[esc(k),v]))}</section>
+ <section><h2>Mehrfach beworben</h2>${table(['Firma','Anzahl','Absagen','Gespräch'],Object.values(firms).filter(f=>f.length>1).sort((p,q)=>q.length-p.length).map(f=>[esc(f[0].company),f.length,f.filter(x=>x.status=='Absage').length,f.filter(x=>x.interview).length]))}</section>
+ ${ys.length>1?`<section><h2>Jahresvergleich</h2>${table(['Jahr','Anzahl','Absagen','Gespräche'],ys.map(y=>{const t=stats(y);return[y,t.n,pct(t.Absagen,t.n),pct(t.talk,t.n)]}))}</section>`:''}</div>`}
+const list=()=>`<p><input id="q" placeholder="Firma oder Stelle suchen" value="${esc(q)}"> <select id="f"><option value="">Alle Status</option>${STAT.map(x=>`<option ${x==filter?'selected':''}>${x}</option>`).join('')}</select> <small id="count"></small></p><div class="t"><table><thead><tr><th>Datum<th>Firma<th>Stelle<th>Status<th>Hinweis</tr></thead><tbody id="rows"></tbody></table></div><p><button id="csv">CSV herunterladen</button> <button id="del">Jahr löschen</button></p>`;
+function render(){const ys=Object.keys(data).sort();$('drop').hidden=!!ys.length;$('more').hidden=!ys.length;if(!ys.length)return;year=data[year]?year:ys.at(-1);
+ $('years').innerHTML=`<nav>${[['u','Übersicht'],['a','Auswertung'],['l','Alle Bewerbungen']].map(([v,n])=>`<button data-v="${v}" aria-current="${v==view}">${n}</button>`).join('')}${ys.length>1?`<span>${ys.map(y=>`<button data-y="${y}" aria-current="${y==year}">${y}</button>`).join('')}</span>`:''}</nav>`;
+ $('out').innerHTML=view=='u'?overview(year):view=='a'?analysis(year):list();rows()}
+function rows(){if(!$('rows'))return;const r=data[year].map((a,i)=>[a,i]).filter(([a])=>(!filter||a.status==filter)&&(a.company+a.position).toLowerCase().includes(q.toLowerCase())).reverse();
+ $('count').textContent=r.length+' Einträge';
+ $('rows').innerHTML=r.map(([a,i])=>`<tr><td>${day(a.date).slice(0,6)}<td><input data-i="${i}" data-k="company" value="${esc(a.company)}"><td><input data-i="${i}" data-k="position" value="${esc(a.position)}" title="${esc(a.position)}"><td title="${esc(a.why||'')}"><select data-i="${i}" data-k="status">${STAT.map(x=>`<option ${x==a.status?'selected':''}>${x}</option>`).join('')}</select><td><small>${esc([a.kind!='Bewerbung'&&a.kind,a.reason!='Nach Sichtung'&&a.reason].filter(Boolean).join(', '))}</small>`).join('')}
 let armed;
 document.addEventListener('click',e=>{const t=e.target;if(t.dataset.y){year=t.dataset.y;render()}
+ const s=t.closest('[data-s]');if(s){filter=s.dataset.s;q='';view='l';render()}
+ if(t.dataset.v){view=t.dataset.v;render()}
+ if(t.id=='more')$('drop').hidden=!$('drop').hidden;
  if(t.id=='del'){if(armed){delete data[year];armed=0;save();$('years').innerHTML=$('out').innerHTML='';render()}else{armed=1;t.textContent='Wirklich löschen?'}}
  if(t.id=='csv'){const c=v=>'"'+String(v??'').replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"',k=['date','company','position','kind','status','reason','interview','days','why'];
   const s='\ufeffDatum;Firma;Stelle;Art;Status;Absagegrund;Gespräch;Tage bis Absage;Beleg\n'+data[year].map(a=>k.map(x=>c(a[x])).join(';')).join('\n');
